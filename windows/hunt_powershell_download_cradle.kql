@@ -1,0 +1,38 @@
+// Hunt: PowerShell Download Cradles
+// Description: Detects PowerShell attempting to download files from internet
+// MITRE: T1059.001 (PowerShell), T1105 (Ingress Tool Transfer)
+
+DeviceProcessEvents
+| where TimeGenerated > ago(7d)
+| where FileName =~ "powershell.exe" or FileName =~ "pwsh.exe"
+| where ProcessCommandLine has_any (
+    "DownloadString",
+    "DownloadFile",
+    "WebClient",
+    "Invoke-WebRequest",
+    "IWR",
+    "curl",
+    "wget",
+    "Net.WebClient",
+    "iex(New-Object"
+)
+| extend download_method = case(
+    ProcessCommandLine has "DownloadString", "WebClient.DownloadString",
+    ProcessCommandLine has "DownloadFile", "WebClient.DownloadFile",
+    ProcessCommandLine has "Invoke-WebRequest", "Invoke-WebRequest",
+    "Other"
+)
+| project 
+    TimeGenerated,
+    DeviceName,
+    AccountName,
+    FileName,
+    ProcessCommandLine,
+    download_method,
+    InitiatingProcessFileName,
+    InitiatingProcessCommandLine
+| extend risk_level = case(
+    InitiatingProcessFileName in ("winword.exe", "excel.exe", "outlook.exe"), "Critical",
+    InitiatingProcessFileName =~ "wscript.exe" or InitiatingProcessFileName =~ "cscript.exe", "High",
+    "Medium"
+)
